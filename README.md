@@ -1,9 +1,5 @@
 # ERLC Point Finder
 
-A lightweight, self-contained interactive Liberty County map viewer. Open `index.html` in a browser to use it.
+Open `index.html` in a browser to use the embedded ERLC.One interactive map. Use the link on the page to open the full map in a new tab.
 
-- Drag the map to pan, scroll or use the controls to zoom, and click the map to select a point.
-- Search the quick-navigation list to center on a listed place.
-- Adjust the selected point's Y (height) coordinate and copy its X, Y, Z readout.
-
-The map is an original illustration, not an official ERLC map. X/Z values are map-relative estimates based on a default scale of 5 studs per map unit; they are not verified Roblox world coordinates. Confirm the scale and coordinates in-game before relying on them for teleporting.
+The map is loaded directly from ERLC.One, an independent community resource. This page does not generate XYZ coordinates: it has no verified calibration from the map to Roblox world coordinates, so it avoids presenting estimates as teleport values.
