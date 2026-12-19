@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#10130f" />
+    <title>ERLC Point Finder</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #10130f;
+        --panel: #181c17;
+        --panel-raised: #20251f;
+        --line: #2c332b;
+        --muted: #929b8e;
+        --text: #eef2e9;
+        --green: #b6ef67;
+        --green-dark: #27351b;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        min-width: 320px;
+        min-height: 100vh;
+        background:
+          radial-gradient(ellipse at 18% -10%, #273321 0, transparent 34rem),
+          var(--bg);
+        color: var(--text);
+        font: 14px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      button, input { font: inherit; }
+      button { color: inherit; }
+
+      .app { width: min(1440px, 100%); margin: 0 auto; padding: 26px 30px 30px; }
+      .topbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+      .brand { display: flex; align-items: center; gap: 13px; }
+      .brand-mark {
+        display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid #536044;
+        border-radius: 13px; background: linear-gradient(145deg, #29351f, #1a2117); color: var(--green);
+      }
+      .brand-mark svg { width: 23px; height: 23px; }
+      .brand h1 { margin: 0; font-size: 16px; letter-spacing: -.025em; }
+      .brand p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+      .top-actions { display: flex; align-items: center; gap: 10px; }
+      .status { display: flex; align-items: center; gap: 8px; color: #aab3a4; font-size: 12px; }
+      .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px #b6ef6780; }
+      .help-button, .icon-button, .copy-button, .location-button {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        border: 1px solid var(--line); border-radius: 9px; background: var(--panel-raised);
+        cursor: pointer; transition: background .16s, border-color .16s, transform .16s;
+      }
+      .help-button { height: 36px; padding: 0 12px; color: #c9d0c3; font-size: 12px; }
+      .help-button:hover, .icon-button:hover, .copy-button:hover, .location-button:hover { border-color: #536044; background: #282f25; }
+      button:active { transform: translateY(1px); }
+      button:focus-visible, input:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+      .layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 16px; align-items: start; }
+      .map-card, .side-card { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+      .map-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 15px 17px; border-bottom: 1px solid var(--line); }
+      .map-heading h2 { margin: 0; font-size: 13px; font-weight: 650; }
+      .map-heading p { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
+      .map-tools { display: flex; align-items: center; gap: 6px; }
+      .icon-button { min-width: 34px; height: 34px; padding: 0 9px; color: #d3dacd; font-size: 12px; }
+      .icon-button svg { width: 15px; height: 15px; }
+      .zoom-readout { min-width: 43px; color: #a8b09f; text-align: center; font-size: 11px; font-variant-numeric: tabular-nums; }
+      .map-wrap {
+        position: relative; height: min(68vh, 660px); min-height: 400px; overflow: hidden;
+        background: #a8b08c; cursor: grab; touch-action: none; user-select: none;
+      }
+      .map-wrap.is-dragging { cursor: grabbing; }
+      .map-svg { display: block; width: 100%; height: 100%; }
+      #map-content { transform-origin: 0 0; }
+      .map-label { fill: #f3f2df; font: 700 16px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: 2px; paint-order: stroke; stroke: #53604c; stroke-width: 3px; stroke-linejoin: round; }
+      .map-label.small { font-size: 10px; letter-spacing: 1.5px; }
+      .map-label.tiny { font-size: 8px; letter-spacing: 1px; }
+      .map-hint {
+        position: absolute; bottom: 13px; left: 50%; transform: translateX(-50%);
+        padding: 7px 11px; border: 1px solid #ffffff27; border-radius: 8px;
+        background: #121710d9; color: #d9e0d2; font-size: 11px; white-space: nowrap; pointer-events: none;
+        backdrop-filter: blur(8px);
+      }
+      .map-hint kbd { padding: 1px 5px; border: 1px solid #606b59; border-radius: 4px; background: #282e25; font: inherit; }
+      .map-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 15px; color: var(--muted); font-size: 11px; }
+      .map-footer span { display: inline-flex; align-items: center; gap: 7px; }
+      .map-footer svg { width: 14px; height: 14px; color: var(--green); }
+
+      .side-column { display: grid; gap: 14px; }
+      .side-card { padding: 17px; }
+      .section-title { display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px; }
+      .section-title h2 { margin: 0; font-size: 13px; font-weight: 650; }
+      .eyebrow { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+      .selected-pin { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid #39482d; border-radius: 10px; background: var(--green-dark); color: var(--green); }
+      .selected-pin svg { width: 17px; height: 17px; }
+      .empty-state { margin: 0 0 15px; color: #a6afa0; font-size: 12px; }
+      .coords { display: grid; gap: 8px; }
+      .coord-row { display: grid; grid-template-columns: 31px 1fr auto; align-items: center; gap: 9px; min-height: 47px; padding: 0 10px; border: 1px solid #30372e; border-radius: 9px; background: #141813; }
+      .axis { display: grid; width: 25px; height: 25px; place-items: center; border-radius: 7px; background: #242a21; color: #c9d1c2; font-size: 11px; font-weight: 700; }
+      .coord-label { color: #8d9788; font-size: 10px; }
+      .coord-value { color: #ecf1e7; font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 650; }
+      .copy-button { width: 100%; height: 39px; margin-top: 12px; background: var(--green); border-color: var(--green); color: #182010; font-size: 12px; font-weight: 750; }
+      .copy-button:hover { border-color: #d0ff90; background: #c7fa86; }
+      .copy-button:disabled { border-color: #343a31; background: #252b23; color: #737d6d; cursor: not-allowed; }
+      .copy-button svg { width: 15px; height: 15px; }
+      .y-control { margin-top: 13px; }
+      .y-control label { display: flex; justify-content: space-between; margin-bottom: 6px; color: #aab3a4; font-size: 11px; }
+      .y-control input { width: 100%; height: 36px; padding: 0 10px; border: 1px solid #30372e; border-radius: 8px; background: #141813; color: var(--text); font-variant-numeric: tabular-nums; }
+      .scale-note { margin: 12px 0 0; color: #808a7b; font-size: 10px; line-height: 1.55; }
+      .scale-note strong { color: #aab3a4; }
+
+      .search-box { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 10px; border: 1px solid #30372e; border-radius: 8px; background: #141813; }
+      .search-box svg { flex: 0 0 auto; width: 15px; height: 15px; color: #8d9788; }
+      .search-box input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 11px; }
+      .search-box input::placeholder { color: #778171; }
+      .location-list { display: grid; gap: 5px; margin-top: 10px; }
+      .location-button { justify-content: flex-start; width: 100%; min-height: 36px; padding: 0 9px; border-color: transparent; background: transparent; color: #bac3b4; font-size: 11px; text-align: left; }
+      .location-button svg { flex: 0 0 auto; width: 14px; height: 14px; color: #9baa8c; }
+      .location-button:hover { color: var(--text); }
+      .no-results { padding: 8px 2px; color: var(--muted); font-size: 11px; }
+      .disclaimer { margin: 16px 2px 0; color: #778171; font-size: 10px; line-height: 1.55; }
+      .toast { position: fixed; right: 24px; bottom: 22px; z-index: 4; padding: 10px 14px; border: 1px solid #536044; border-radius: 9px; background: #20271c; color: #e7f2dc; font-size: 12px; opacity: 0; transform: translateY(8px); transition: .2s ease; pointer-events: none; }
+      .toast.visible { opacity: 1; transform: translateY(0); }
+      .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+      @media (max-width: 900px) {
+        .app { padding: 20px; }
+        .layout { grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; }
+        .map-wrap { height: 62vh; min-height: 380px; }
+      }
+      @media (max-width: 700px) {
+        .app { padding: 15px 12px 24px; }
+        .topbar { margin-bottom: 16px; }
+        .status { display: none; }
+        .layout { grid-template-columns: 1fr; }
+        .map-wrap { height: 56vh; min-height: 340px; }
+        .side-column { grid-template-columns: 1fr; }
+        .map-hint { max-width: calc(100% - 20px); overflow: hidden; font-size: 10px; }
+      }
+      @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+    </style>
+  </head>
+  <body>
+    <main class="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M12 21s7-6.1 7-12a7 7 0 1 0-14 0c0 5.9 7 12 7 12Z" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="9" r="2.4" stroke="currentColor" stroke-width="1.7"/></svg>
+          </div>
+          <div><h1>ERLC Point Finder</h1><p>Explore the map. Find your coordinates.</p></div>
+        </div>
+        <div class="top-actions">
+          <div class="status"><span class="status-dot"></span> Map ready</div>
+          <button class="help-button" id="help-button" type="button" aria-label="Show map instructions">How to use <span aria-hidden="true">↗</span></button>
+        </div>
+      </header>
+
+      <div class="layout">
+        <section class="map-card" aria-label="Interactive map">
+          <div class="map-heading">
+            <div><h2>Liberty County</h2><p>Click a spot to find its map coordinates</p></div>
+            <div class="map-tools" aria-label="Map controls">
+              <button class="icon-button" id="zoom-out" type="button" aria-label="Zoom out">
+                <svg viewBox="0 0 20 20" fill="none"><path d="M4 10h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              </button>
+              <span class="zoom-readout" id="zoom-readout" aria-live="polite">100%</span>
+              <button class="icon-button" id="zoom-in" type="button" aria-label="Zoom in">
+                <svg viewBox="0 0 20 20" fill="none"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              </button>
+              <button class="icon-button" id="reset-view" type="button" aria-label="Reset map view">
+                <svg viewBox="0 0 20 20" fill="none"><path d="M3.5 9a6.6 6.6 0 1 1 1.8 5.6M3.5 4.5V9h4.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="map-wrap" id="map-wrap">
+            <svg class="map-svg" id="map-svg" viewBox="0 0 1600 1000" role="img" aria-label="Illustrated map of Liberty County. Click to select a location.">
+              <defs>
+                <pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse">
+                  <path d="M50 0H0V50" fill="none" stroke="#f1f0db" stroke-opacity=".10" stroke-width="1"/>
+                </pattern>
+                <pattern id="field" width="34" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(18)">
+                  <path d="M0 0V34" stroke="#879573" stroke-opacity=".18" stroke-width="2"/>
+                </pattern>
+                <filter id="pin-shadow" x="-80%" y="-80%" width="260%" height="260%">
+                  <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#10170c" flood-opacity=".5"/>
+                </filter>
+              </defs>
+              <g id="map-content">
+                <rect width="1600" height="1000" fill="#aab08b"/>
+                <path d="M0 0H505L495 92 430 145 380 205 330 274 303 345 255 399 223 470 182 532 151 590 105 672 76 755 0 822Z" fill="#527e82"/>
+                <path d="M0 0H505L495 92 430 145 380 205 330 274 303 345 255 399 223 470 182 532 151 590 105 672 76 755 0 822Z" fill="url(#grid)" opacity=".6"/>
+                <path d="M0 18H485L477 94 412 153 365 214 317 283 290 349 242 408 211 476 169 540 139 598 94 681 67 757 0 808" fill="none" stroke="#bdd0ad" stroke-opacity=".48" stroke-width="3"/>
+
+                <path d="M505 0c54 103 11 158-32 216s-74 107-38 178 65 124 31 189-49 112-15 175 66 137 31 242h58c32-103 10-175-23-240s-14-110 18-174 3-129-31-198-6-111 38-172 70-115 30-216Z" fill="#577f80"/>
+                <path d="M505 0c54 103 11 158-32 216s-74 107-38 178 65 124 31 189-49 112-15 175 66 137 31 242" fill="none" stroke="#bfd0ad" stroke-width="4" stroke-opacity=".55"/>
+
+                <path d="M585 0H1600V1000H548c-3-116 13-174 31-239s-4-111-21-170 11-126 39-191 3-119-20-175 11-110 43-164S626 43 585 0Z" fill="#a8af89"/>
+                <path d="M0 0H1600V1000H0Z" fill="url(#grid)"/>
+                <path d="M1090 0h510v1000h-425c21-100 34-197-8-285s-60-167-22-249 35-160 0-250-45-148-55-216Z" fill="url(#field)" opacity=".8"/>
+                <path d="M743 121c84-54 185-55 255-6 44 31 49 90 14 136s-104 65-191 55-141-57-143-109c-1-32 21-58 65-76Z" fill="#83956f" opacity=".8"/>
+                <path d="M118 781c86-65 182-75 258-30 52 30 77 94 47 148-34 60-114 80-200 72S69 923 63 868c-3-34 16-64 55-87Z" fill="#82956f" opacity=".8"/>
+                <path d="M1142 757c93-61 197-71 277-22 60 36 83 105 49 159-37 60-129 78-220 62-77-14-134-52-145-108-8-35 7-67 39-91Z" fill="#849773" opacity=".8"/>
+
+                <g id="minor-roads" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                  <g stroke="#d7d1b3" stroke-width="9">
+                    <path d="M120 159 293 190 459 215 624 226 791 210 962 219 1122 239 1294 228 1498 260"/>
+                    <path d="M94 298 272 319 443 345 616 337 791 355 964 343 1133 359 1308 347 1510 378"/>
+                    <path d="M70 440 250 463 424 477 603 478 785 483 959 473 1130 493 1310 477 1518 505"/>
+                    <path d="M55 585 226 594 414 617 592 609 785 626 968 612 1148 633 1323 620 1538 650"/>
+                    <path d="M65 720 217 733 400 744 588 748 783 761 974 743 1152 773 1344 760 1556 789"/>
+                    <path d="M180 87 173 253 161 414 151 579 145 747 161 945"/>
+                    <path d="M349 75 342 239 337 408 326 576 318 742 332 940"/>
+                    <path d="M680 85 669 249 674 414 661 578 669 748 657 932"/>
+                    <path d="M851 81 846 246 840 414 851 580 840 751 850 934"/>
+                    <path d="M1023 93 1015 258 1023 421 1011 586 1029 755 1015 940"/>
+                    <path d="M1191 99 1187 269 1199 428 1187 590 1200 759 1182 940"/>
+                    <path d="M1372 105 1361 277 1377 440 1362 604 1382 774 1366 950"/>
+                    <path d="M1510 122 1493 282 1514 453 1502 616 1523 789 1502 932"/>
+                  </g>
+                  <g stroke="#f2e7c7" stroke-width="3" opacity=".9">
+                    <path d="M120 159 293 190 459 215 624 226 791 210 962 219 1122 239 1294 228 1498 260"/>
+                    <path d="M94 298 272 319 443 345 616 337 791 355 964 343 1133 359 1308 347 1510 378"/>
+                    <path d="M70 440 250 463 424 477 603 478 785 483 959 473 1130 493 1310 477 1518 505"/>
+                    <path d="M55 585 226 594 414 617 592 609 785 626 968 612 1148 633 1323 620 1538 650"/>
+                    <path d="M65 720 217 733 400 744 588 748 783 761 974 743 1152 773 1344 760 1556 789"/>
+                    <path d="M180 87 173 253 161 414 151 579 145 747 161 945"/>
+                    <path d="M349 75 342 239 337 408 326 576 318 742 332 940"/>
+                    <path d="M680 85 669 249 674 414 661 578 669 748 657 932"/>
+                    <path d="M851 81 846 246 840 414 851 580 840 751 850 934"/>
+                    <path d="M1023 93 1015 258 1023 421 1011 586 1029 755 1015 940"/>
+                    <path d="M1191 99 1187 269 1199 428 1187 590 1200 759 1182 940"/>
+                    <path d="M1372 105 1361 277 1377 440 1362 604 1382 774 1366 950"/>
+                    <path d="M1510 122 1493 282 1514 453 1502 616 1523 789 1502 932"/>
+                  </g>
+                </g>
+                <g fill="none" stroke="#6b7160" stroke-width="14" opacity=".75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M541 -30 551 136 548 291 564 423 548 551 568 695 555 846 565 1030"/>
+                  <path d="M900 -25 899 144 907 315 897 475 908 641 895 808 906 1030"/>
+                  <path d="M-25 524 190 532 394 548 594 541 797 560 1000 548 1205 566 1402 553 1625 578"/>
+                </g>
+                <g fill="none" stroke="#c9b986" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M541 -30 551 136 548 291 564 423 548 551 568 695 555 846 565 1030"/>
+                  <path d="M900 -25 899 144 907 315 897 475 908 641 895 808 906 1030"/>
+                  <path d="M-25 524 190 532 394 548 594 541 797 560 1000 548 1205 566 1402 553 1625 578"/>
+                </g>
+
+                <g fill="#c6bd9d" stroke="#928a70" stroke-width="1.5" opacity=".96">
+                  <rect x="198" y="214" width="94" height="55" rx="3"/><rect x="365" y="251" width="89" height="57" rx="3"/>
+                  <rect x="690" y="147" width="76" height="53" rx="3"/><rect x="766" y="274" width="84" height="59" rx="3"/>
+                  <rect x="927" y="158" width="80" height="53" rx="3"/><rect x="1050" y="278" width="90" height="55" rx="3"/>
+                  <rect x="1220" y="147" width="88" height="60" rx="3"/><rect x="1410" y="293" width="89" height="52" rx="3"/>
+                  <rect x="210" y="366" width="89" height="59" rx="3"/><rect x="363" y="386" width="92" height="54" rx="3"/>
+                  <rect x="693" y="387" width="75" height="51" rx="3"/><rect x="784" y="401" width="87" height="54" rx="3"/>
+                  <rect x="929" y="394" width="78" height="57" rx="3"/><rect x="1057" y="402" width="87" height="52" rx="3"/>
+                  <rect x="1233" y="388" width="90" height="57" rx="3"/><rect x="1396" y="408" width="95" height="59" rx="3"/>
+                  <rect x="223" y="641" width="91" height="55" rx="3"/><rect x="384" y="651" width="93" height="56" rx="3"/>
+                  <rect x="698" y="671" width="80" height="55" rx="3"/><rect x="788" y="680" width="88" height="49" rx="3"/>
+                  <rect x="922" y="661" width="89" height="61" rx="3"/><rect x="1067" y="679" width="80" height="55" rx="3"/>
+                  <rect x="1240" y="666" width="88" height="54" rx="3"/><rect x="1401" y="680" width="93" height="57" rx="3"/>
+                  <rect x="210" y="800" width="86" height="55" rx="3"/><rect x="378" y="808" width="90" height="51" rx="3"/>
+                  <rect x="698" y="813" width="76" height="54" rx="3"/><rect x="939" y="818" width="88" height="54" rx="3"/>
+                  <rect x="1243" y="823" width="83" height="50" rx="3"/>
+                </g>
+                <g fill="#b5ac8e" stroke="#90886e" stroke-width="1">
+                  <path d="M222 224h22v13h-22zM251 242h31v13h-31zM375 259h33v13h-33zM414 269h28v12h-28z"/>
+                  <path d="M702 158h26v12h-26zM735 174h22v14h-22zM782 286h24v13h-24zM818 302h24v17h-24z"/>
+                  <path d="M940 168h26v14h-26zM978 183h20v15h-20zM1063 289h25v12h-25zM1099 306h28v13h-28z"/>
+                  <path d="M1240 158h25v13h-25zM1277 179h23v15h-23zM1424 304h31v13h-31zM1462 318h22v13h-22z"/>
+                  <path d="M224 376h28v15h-28zM260 398h30v17h-30zM376 396h31v14h-31zM414 413h29v16h-29z"/>
+                  <path d="M703 398h27v13h-27zM740 414h20v14h-20zM797 412h25v14h-25zM831 429h28v13h-28z"/>
+                  <path d="M940 405h27v14h-27zM976 426h23v14h-23zM1068 411h29v13h-29zM1108 428h25v14h-25z"/>
+                  <path d="M1244 399h28v15h-28zM1281 419h29v15h-29zM1410 420h31v13h-31zM1450 438h31v17h-31z"/>
+                  <path d="M236 650h30v14h-30zM275 674h28v14h-28zM396 662h30v14h-30zM434 682h33v14h-33z"/>
+                  <path d="M708 680h30v14h-30zM746 702h23v13h-23zM797 688h28v14h-28zM835 704h32v15h-32z"/>
+                  <path d="M936 672h27v16h-27zM974 697h30v16h-30zM1080 690h28v13h-28zM1118 708h22v15h-22z"/>
+                  <path d="M1250 675h29v13h-29zM1287 696h32v14h-32zM1412 689h30v14h-30zM1453 705h31v18h-31z"/>
+                </g>
+
+                <g fill="#d2dbc0" stroke="#718064" stroke-width="2">
+                  <rect x="1068" y="80" width="70" height="53" rx="4"/><rect x="1151" y="82" width="52" height="51" rx="4"/>
+                  <rect x="1076" y="599" width="72" height="48" rx="4"/><rect x="1180" y="806" width="46" height="44" rx="4"/>
+                </g>
+                <g fill="#617b5b" opacity=".85">
+                  <circle cx="737" cy="108" r="12"/><circle cx="765" cy="102" r="10"/><circle cx="790" cy="117" r="13"/><circle cx="819" cy="102" r="11"/>
+                  <circle cx="761" cy="142" r="12"/><circle cx="796" cy="151" r="10"/><circle cx="827" cy="137" r="13"/><circle cx="848" cy="162" r="10"/>
+                  <circle cx="195" cy="817" r="12"/><circle cx="228" cy="799" r="11"/><circle cx="266" cy="814" r="13"/><circle cx="294" cy="833" r="10"/>
+                  <circle cx="1440" cy="827" r="14"/><circle cx="1474" cy="844" r="12"/><circle cx="1509" cy="824" r="13"/><circle cx="1471" cy="795" r="10"/>
+                </g>
+                <g class="map-label">
+                  <text x="800" y="291" text-anchor="middle">DOWNTOWN</text>
+                  <text x="1120" y="249" text-anchor="middle">RIVER CITY</text>
+                </g>
+                <g class="map-label small">
+                  <text x="801" y="183" text-anchor="middle">COUNTY PARK</text>
+                  <text x="1083" y="116" text-anchor="middle">HOSPITAL</text>
+                  <text x="1111" y="628" text-anchor="middle">POLICE</text>
+                  <text x="1203" y="831" text-anchor="middle">FIRE STATION</text>
+                  <text x="271" y="853" text-anchor="middle">FARMS</text>
+                  <text x="1475" y="881" text-anchor="middle">AIRPORT</text>
+                </g>
+                <g class="map-label tiny" opacity=".85">
+                  <text x="61" y="265" transform="rotate(-72 61 265)">COUNTY LINE</text>
+                  <text x="502" y="873" transform="rotate(-84 502 873)">HIGHWAY 1</text>
+                  <text x="873" y="913" transform="rotate(-88 873 913)">MAIN STREET</text>
+                  <text x="130" y="390">WEST COUNTY</text>
+                </g>
+                <g id="selection" visibility="hidden" pointer-events="none" filter="url(#pin-shadow)">
+                  <circle cx="0" cy="0" r="22" fill="#b6ef67" fill-opacity=".19" stroke="#caff89" stroke-width="2"/>
+                  <circle cx="0" cy="0" r="10" fill="#b6ef67" stroke="#f3ffd9" stroke-width="3"/>
+                  <path d="M0-36v-14M0 36v14M-36 0h-14M36 0h14" stroke="#edffcd" stroke-width="2" stroke-linecap="round"/>
+                </g>
+              </g>
+            </svg>
+            <div class="map-hint">Drag to move <span aria-hidden="true">·</span> Scroll to zoom <span aria-hidden="true">·</span> Click to drop a pin</div>
+          </div>
+          <div class="map-footer">
+            <span><svg viewBox="0 0 20 20" fill="none"><path d="M10 18s6-5.3 6-10a6 6 0 1 0-12 0c0 4.7 6 10 6 10Z" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="8" r="2" stroke="currentColor" stroke-width="1.5"/></svg> Select any point on the map</span>
+            <span id="map-scale">1 map unit = 5 studs</span>
+          </div>
+        </section>
+
+        <aside class="side-column">
+          <section class="side-card">
+            <div class="section-title">
+              <div><div class="eyebrow">Point details</div><h2 style="margin-top:4px">Coordinates</h2></div>
+              <div class="selected-pin" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M10 18s6-5.3 6-10a6 6 0 1 0-12 0c0 4.7 6 10 6 10Z" stroke="currentColor" stroke-width="1.7"/><circle cx="10" cy="8" r="2" stroke="currentColor" stroke-width="1.7"/></svg></div>
+            </div>
+            <p class="empty-state" id="empty-state">Click anywhere on the map to get a coordinate.</p>
+            <div class="coords" aria-live="polite" aria-label="Selected point coordinates">
+              <div class="coord-row"><span class="axis">X</span><span class="coord-label">East / West</span><output class="coord-value" id="coord-x">—</output></div>
+              <div class="coord-row"><span class="axis">Y</span><span class="coord-label">Height</span><output class="coord-value" id="coord-y">0</output></div>
+              <div class="coord-row"><span class="axis">Z</span><span class="coord-label">North / South</span><output class="coord-value" id="coord-z">—</output></div>
+            </div>
+            <div class="y-control">
+              <label for="height-input"><span>Height (Y)</span><span>studs</span></label>
+              <input id="height-input" type="number" step="1" value="0" aria-label="Height Y coordinate in studs" />
+            </div>
+            <button class="copy-button" id="copy-coords" type="button" disabled>
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M13 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" stroke="currentColor" stroke-width="1.6"/></svg>
+              <span>Copy coordinates</span>
+            </button>
+            <p class="scale-note"><strong>Coordinate note:</strong> X and Z are map-relative estimates using the displayed scale. Y is adjustable. Verify the map scale and in-game position before using these as teleport coordinates.</p>
+          </section>
+
+          <section class="side-card">
+            <div class="section-title" style="margin-bottom:12px">
+              <div><div class="eyebrow">Quick navigation</div><h2 style="margin-top:4px">Places</h2></div>
+            </div>
+            <label class="search-box">
+              <span class="sr-only">Search places</span>
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="8.7" cy="8.7" r="5.7" stroke="currentColor" stroke-width="1.6"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              <input id="place-search" type="search" placeholder="Search locations..." autocomplete="off" />
+            </label>
+            <div class="location-list" id="location-list"></div>
+          </section>
+          <p class="disclaimer">Illustrated, interactive map for point-finding. It is not an official ERLC map, and its displayed coordinates are not verified Roblox game-world coordinates.</p>
+        </aside>
+      </div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </main>
+
+    <script>
+      (() => {
+        const svg = document.getElementById("map-svg");
+        const mapWrap = document.getElementById("map-wrap");
+        const mapContent = document.getElementById("map-content");
+        const selection = document.getElementById("selection");
+        const zoomReadout = document.getElementById("zoom-readout");
+        const heightInput = document.getElementById("height-input");
+        const scale = 5;
+        const view = { x: 0, y: 0, zoom: 1 };
+        const places = [
+          { name: "Downtown", x: 800, y: 300, icon: "city" },
+          { name: "Hospital", x: 1110, y: 110, icon: "medical" },
+          { name: "Police Station", x: 1110, y: 620, icon: "shield" },
+          { name: "Fire Station", x: 1200, y: 830, icon: "fire" },
+          { name: "County Park", x: 790, y: 130, icon: "tree" },
+          { name: "Airport", x: 1470, y: 830, icon: "plane" },
+          { name: "Farms", x: 270, y: 850, icon: "field" },
+          { name: "River City", x: 1120, y: 250, icon: "city" }
+        ];
+        let selected = null;
+        let pointerStart = null;
+        let toastTimer;
+
+        const icons = {
+          city: '<path d="M4 17V8l4-3v12M8 17V3h8v14M16 17v-7l3 2v5M2 17h17" />',
+          medical: '<path d="M10 3v14M3 10h14" />',
+          shield: '<path d="M10 2 17 5v5c0 4-3 6.5-7 8-4-1.5-7-4-7-8V5l7-3Z" /><path d="m7 10 2 2 4-4" />',
+          fire: '<path d="M11 2c1 4-3 4-2 7 1-1 2-1 3-3 3 3 4 5 3 8a5 5 0 0 1-10 0c0-2 1-4 3-6 0 3 1 3 2 4 1-3 2-5 1-10Z" />',
+          tree: '<path d="m10 2 6 7h-3l5 6h-6v3H8v-3H2l5-6H4l6-7Z" />',
+          plane: '<path d="m2 11 16-7-6 14-3-5-5-2Z" /><path d="m9 13 4-4" />',
+          field: '<path d="M3 17c3-2 5-2 7 0s4 2 7 0M3 12c3-2 5-2 7 0s4 2 7 0M3 7c3-2 5-2 7 0s4 2 7 0" />'
+        };
+
+        function format(value) {
+          const rounded = Math.round(value);
+          return rounded === 0 ? "0" : String(rounded);
+        }
+
+        function getCoordinates(point) {
+          return {
+            x: (point.x - 800) * scale,
+            y: Number(heightInput.value) || 0,
+            z: (500 - point.y) * scale
+          };
+        }
+
+        function showCoordinates(point) {
+          selected = point;
+          selection.setAttribute("transform", `translate(${point.x} ${point.y})`);
+          selection.setAttribute("visibility", "visible");
+          const coords = getCoordinates(point);
+          document.getElementById("coord-x").textContent = format(coords.x);
+          document.getElementById("coord-y").textContent = format(coords.y);
+          document.getElementById("coord-z").textContent = format(coords.z);
+          document.getElementById("empty-state").textContent = "Point selected on the map.";
+          document.getElementById("copy-coords").disabled = false;
+        }
+
+        function applyTransform() {
+          mapContent.setAttribute("transform", `translate(${view.x} ${view.y}) scale(${view.zoom})`);
+          zoomReadout.textContent = `${Math.round(view.zoom * 100)}%`;
+        }
+
+        function svgPoint(event) {
+          const point = svg.createSVGPoint();
+          point.x = event.clientX;
+          point.y = event.clientY;
+          return point.matrixTransform(svg.getScreenCTM().inverse());
+        }
+
+        function svgDelta(dx, dy, clientX, clientY) {
+          const point = svg.createSVGPoint();
+          const inverse = svg.getScreenCTM().inverse();
+          point.x = clientX;
+          point.y = clientY;
+          const start = point.matrixTransform(inverse);
+          point.x = clientX + dx;
+          point.y = clientY + dy;
+          const end = point.matrixTransform(inverse);
+          return { x: end.x - start.x, y: end.y - start.y };
+        }
+
+        function zoomAt(nextZoom, anchor) {
+          const zoom = Math.min(4, Math.max(.65, nextZoom));
+          const mapX = (anchor.x - view.x) / view.zoom;
+          const mapY = (anchor.y - view.y) / view.zoom;
+          view.zoom = zoom;
+          view.x = anchor.x - mapX * zoom;
+          view.y = anchor.y - mapY * zoom;
+          applyTransform();
+        }
+
+        function toast(message) {
+          const node = document.getElementById("toast");
+          node.textContent = message;
+          node.classList.add("visible");
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => node.classList.remove("visible"), 1900);
+        }
+
+        function renderPlaces(query = "") {
+          const list = document.getElementById("location-list");
+          const matches = places.filter(place => place.name.toLowerCase().includes(query.trim().toLowerCase()));
+          if (!matches.length) {
+            list.innerHTML = '<div class="no-results">No matching places.</div>';
+            return;
+          }
+          list.innerHTML = matches.map(place =>
+            `<button class="location-button" type="button" data-place="${place.name}"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[place.icon]}</svg><span>${place.name}</span></button>`
+          ).join("");
+          list.querySelectorAll("[data-place]").forEach(button => {
+            button.addEventListener("click", () => {
+              const place = places.find(item => item.name === button.dataset.place);
+              view.zoom = Math.max(view.zoom, 1.45);
+              view.x = 800 - place.x * view.zoom;
+              view.y = 500 - place.y * view.zoom;
+              applyTransform();
+              showCoordinates(place);
+            });
+          });
+        }
+
+        mapWrap.addEventListener("pointerdown", event => {
+          if (event.button !== 0) return;
+          pointerStart = { x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, moved: false };
+          mapWrap.setPointerCapture(event.pointerId);
+        });
+
+        mapWrap.addEventListener("pointermove", event => {
+          if (!pointerStart) return;
+          const dx = event.clientX - pointerStart.lastX;
+          const dy = event.clientY - pointerStart.lastY;
+          if (Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 4) pointerStart.moved = true;
+          if (pointerStart.moved) {
+            const delta = svgDelta(dx, dy, pointerStart.lastX, pointerStart.lastY);
+            view.x += delta.x;
+            view.y += delta.y;
+            applyTransform();
+            mapWrap.classList.add("is-dragging");
+          }
+          pointerStart.lastX = event.clientX;
+          pointerStart.lastY = event.clientY;
+        });
+
+        mapWrap.addEventListener("pointerup", event => {
+          if (!pointerStart) return;
+          if (!pointerStart.moved) {
+            const screenPoint = svgPoint(event);
+            const point = { x: (screenPoint.x - view.x) / view.zoom, y: (screenPoint.y - view.y) / view.zoom };
+            if (point.x >= 0 && point.x <= 1600 && point.y >= 0 && point.y <= 1000) showCoordinates(point);
+          }
+          pointerStart = null;
+          mapWrap.classList.remove("is-dragging");
+        });
+        mapWrap.addEventListener("pointercancel", () => {
+          pointerStart = null;
+          mapWrap.classList.remove("is-dragging");
+        });
+
+        mapWrap.addEventListener("wheel", event => {
+          event.preventDefault();
+          const point = svgPoint(event);
+          zoomAt(view.zoom * (event.deltaY < 0 ? 1.12 : 1 / 1.12), point);
+        }, { passive: false });
+
+        document.getElementById("zoom-in").addEventListener("click", () => {
+          zoomAt(view.zoom * 1.2, { x: 800, y: 500 });
+        });
+        document.getElementById("zoom-out").addEventListener("click", () => {
+          zoomAt(view.zoom / 1.2, { x: 800, y: 500 });
+        });
+        document.getElementById("reset-view").addEventListener("click", () => {
+          view.x = 0; view.y = 0; view.zoom = 1; applyTransform();
+        });
+        heightInput.addEventListener("input", () => {
+          if (selected) {
+            const coords = getCoordinates(selected);
+            document.getElementById("coord-y").textContent = format(coords.y);
+          } else {
+            document.getElementById("coord-y").textContent = format(Number(heightInput.value) || 0);
+          }
+        });
+        document.getElementById("copy-coords").addEventListener("click", async () => {
+          if (!selected) return;
+          const coords = getCoordinates(selected);
+          const value = `${format(coords.x)}, ${format(coords.y)}, ${format(coords.z)}`;
+          try {
+            await navigator.clipboard.writeText(value);
+            toast(`Copied: ${value}`);
+          } catch (error) {
+            const text = document.createElement("textarea");
+            text.value = value;
+            text.style.position = "fixed";
+            text.style.opacity = "0";
+            document.body.appendChild(text);
+            text.select();
+            const copied = document.execCommand("copy");
+            text.remove();
+            if (!copied) {
+              toast("Couldn't access clipboard. Select and copy the coordinates.");
+              return;
+            }
+            toast(`Copied: ${value}`);
+          }
+        });
+        document.getElementById("place-search").addEventListener("input", event => renderPlaces(event.target.value));
+        document.getElementById("help-button").addEventListener("click", () => {
+          toast("Drag to pan · scroll or use +/− to zoom · click the map to select a point");
+        });
+
+        renderPlaces();
+      })();
+    </script>
+  </body>
+</html>
